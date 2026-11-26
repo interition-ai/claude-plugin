@@ -89,6 +89,7 @@ Reports:
 | `unresolved-conflict` | A conflict copy nobody has dealt with. Merge what is still wanted into the entry, then delete the copy |
 | `pod-unreadable` | The container lists the entry but it cannot be read |
 | `pod-archived` | The Pod entry is archived but this cache still holds it. Repair removes the local file and its `MEMORY.md` line |
+| `shared-entry` | Two local files hold the same Pod entry (`alsoHeldBy` names the other). Never repaired: keep the file `MEMORY.md` links and delete the other local file; the Pod entry is not touched. Do not archive either — that retires the entry behind both |
 | `podOnly` | On the Pod, claimed by no local file. Reported, never repaired — this is `pull` territory. Archived entries are not `podOnly`; `archived` counts them |
 
 Change memory through the local file, never on the Pod directly. To repoint a Reference, change `authoritativeSource:` in its frontmatter; push sends it as a new version and the old one is kept in `superseded/`.
