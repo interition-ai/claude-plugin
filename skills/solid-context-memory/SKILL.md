@@ -115,6 +115,8 @@ ${CLAUDE_SKILL_DIR}/scripts/archive.sh --agent <name> <file|entry-uri>... [--fro
 
 Name entries by their local filename (as `MEMORY.md` links them) or their Pod entry URI; `--from-file` reads one per line. **Archiving changes the agent's memory, so it needs the operator's approval.** At a terminal it asks. In an agent's shell there is no terminal: run with `--dry-run`, show the operator the list, and pass `--confirm` only once they have approved it. Without either it changes nothing and exits 4.
 
+Archive refuses a file whose Pod entry another local file also holds (two local copies of one entry, which a pull can leave behind), in the dry run and the real run alike, naming both files. Archiving that entry would retire the memory the other file carries. If the files are duplicates, remove the extra local file instead; the entry stays Active. To retire the entry itself, name every file that holds it.
+
 To take a memory out of recall, archive it. Do not delete its line from `MEMORY.md` by hand: the Pod would still hold it as Active, and the next reconstitute would bring it back.
 
 ## Type mapping (Claude Code ↔ standard)
