@@ -88,7 +88,8 @@ Reports:
 | `conflict` | Both changed. Repair pulls the Pod's version and keeps the local one as `conflict_<stamp>_<file>` |
 | `unresolved-conflict` | A conflict copy nobody has dealt with. Merge what is still wanted into the entry, then delete the copy |
 | `pod-unreadable` | The container lists the entry but it cannot be read |
-| `podOnly` | On the Pod, claimed by no local file. Reported, never repaired — this is `pull` territory |
+| `pod-archived` | The Pod entry is archived but this cache still holds it. Repair removes the local file and its `MEMORY.md` line |
+| `podOnly` | On the Pod, claimed by no local file. Reported, never repaired — this is `pull` territory. Archived entries are not `podOnly`; `archived` counts them |
 
 Change memory through the local file, never on the Pod directly. To repoint a Reference, change `authoritativeSource:` in its frontmatter; push sends it as a new version and the old one is kept in `superseded/`.
 
@@ -101,6 +102,20 @@ Wipes the local memory dir and re-pulls from the Pod. The standard's §10.3 reco
 ```bash
 ${CLAUDE_SKILL_DIR}/scripts/reconstitute.sh --agent <name> [--memory-dir <path>]
 ```
+
+It first makes the Pod's `index.ttl` match the entries themselves (stale lines dropped, missing ones added, statuses and descriptions corrected), because the pull trusts the index. It then loads only **Active** entries and rebuilds `MEMORY.md` from them, one line per entry with the entry's own description.
+
+### Archive (retire a memory on the Pod)
+
+Archiving marks an entry retired: `mem:status mem:Archived` on the entry and on its line in the Pod's index. The entry stays on the Pod as history, at the same address; nothing is deleted. The local file and its `MEMORY.md` line are removed, and a reconstitute does not bring it back. Every type can be archived, Episodes included.
+
+```bash
+${CLAUDE_SKILL_DIR}/scripts/archive.sh --agent <name> <file|entry-uri>... [--from-file <list>] [--dry-run] [--confirm]
+```
+
+Name entries by their local filename (as `MEMORY.md` links them) or their Pod entry URI; `--from-file` reads one per line. **Archiving changes the agent's memory, so it needs the operator's approval.** At a terminal it asks. In an agent's shell there is no terminal: run with `--dry-run`, show the operator the list, and pass `--confirm` only once they have approved it. Without either it changes nothing and exits 4.
+
+To take a memory out of recall, archive it. Do not delete its line from `MEMORY.md` by hand: the Pod would still hold it as Active, and the next reconstitute would bring it back.
 
 ## Type mapping (Claude Code ↔ standard)
 
@@ -128,6 +143,8 @@ description: one-line description
 type: user | feedback | project | reference
 ---
 ```
+
+The `description` is stored on the Pod with the entry (`dcterms:description`) and is the line `MEMORY.md` shows for it when rebuilt, so write it to make the memory findable. Changing only the description updates it in place; it does not make a new version.
 
 ### Frontmatter — additional key for `type: reference`
 
@@ -187,7 +204,8 @@ For long-lived sessions: use `claude /compact` periodically. For high-stakes run
 | 0 | In sync — nothing outstanding |
 | 1 | Error: network, auth, or missing memory dir |
 | 2 | Configuration error: the server URL could not be resolved |
-| 3 | Ran, but memory is **not** fully mirrored. Entries are named on stderr |
+| 3 | Ran, but memory is **not** fully mirrored, or `archive` could not archive every entry named. Entries are named on stderr |
+| 4 | `archive` only: nothing done — the operator has not approved it (no `--confirm`, no terminal to ask at) |
 
 A non-zero exit from a hook surfaces in Claude Code as a hook error with the first line of stderr. Nothing in this skill exits 2 from the `Stop` hook: that would block the turn and continue the conversation, so a reconcile that kept failing would loop.
 
