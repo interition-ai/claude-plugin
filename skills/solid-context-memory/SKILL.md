@@ -120,6 +120,16 @@ Archive refuses a file whose Pod entry another local file also holds (two local 
 
 To take a memory out of recall, archive it. Do not delete its line from `MEMORY.md` by hand: the Pod would still hold it as Active, and the next reconstitute would bring it back.
 
+### Team memory (memories shared with the team)
+
+Memories shared with the team as a whole live on the team Pod, in `<team Pod>/memory/`, in the same layout as an agent's own memory. The session-start hook loads them; to load them by hand:
+
+```bash
+${CLAUDE_SKILL_DIR}/scripts/team-pull.sh --agent <name> [--memory-dir <path>]
+```
+
+The team is found from the agent's preferences file (as the `solid-team` skill finds it), and the team Pod is the storage root above the team file. The Pod's access rules decide what the agent reads; an entry it cannot read is skipped. Active entries are written to `<memory dir>/team/`, read-only, each with `sharedFrom: <entry URL>`, and listed in `MEMORY.md` between `team-memory` markers under "Shared with the team". Each run replaces that folder and section with what the team Pod holds now. Push, verify and archive read only the top of the memory dir, so team memories are never copied to the agent's own Pod. Do not edit them: change the memory on the team Pod. An agent in no team, or in several, loads none.
+
 ## Type mapping (Claude Code ↔ standard)
 
 This skill writes Claude Code's four memory types into the standard's five:
