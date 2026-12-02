@@ -141,6 +141,23 @@ pbpaste | ${CLAUDE_SKILL_DIR}/scripts/adopt.sh --agent <store-name> --email <log
 
 **Scope:** adds one client credential on the server (visible in the account's credentials list, named `interition-<agent>-<date>` so it can be revoked there) and one entry in the local store. The account password is not changed.
 
+#### Adopt from a key (the key a team page shows)
+
+When a server's team page creates a member, it shows that member's **key** once: a *Key id* and a *Secret*, each with a copy button. When the person says they have a key, an API key, or the key from the team page, use `adopt --key`: no email, password or name is needed, and no new key is made.
+
+```bash
+pbpaste | ${CLAUDE_SKILL_DIR}/scripts/adopt.sh --key --serverUrl <url>                 # clipboard holds both lines, or
+pbpaste | ${CLAUDE_SKILL_DIR}/scripts/adopt.sh --key --id <key id> --serverUrl <url>   # clipboard holds the secret alone
+```
+
+Stdin is either the page's two lines (`Key id: …` and `Secret: …`, copied together) or the secret alone, with the key id passed as `--id` (the key id is not secret). The WebID is the one the server issues the key's token for; the Pod is found from the storage description the WebID's profile links. The key is proved with one signed-in read of the Pod before it is saved. `--agent` is refused here.
+
+**The agent is filed under its WebID**, and the name on its card (`foaf:name`) is recorded as an alias. Every command then accepts either as `--agent`: the WebID always, the card's name while it is unique in the store (two agents with the same name: use the WebID). Use the same value as `--agent` for `init-project` in the agent's folder. Never make a WebID up from a name: the WebID is the one `adopt` printed, and the session-start note repeats it.
+
+**Output (stdout):** `{ "status": "ok", "agent": "<WebID>", "alias": "<card name>", "serverUrl": "...", "webId": "...", "podUrl": "...", "message": "..." }`
+
+**Scope:** one entry in the local store, nothing on the server. The entry has no email or password, so `copy-login` does not work for it.
+
 ### Re-sync a changed account password into the local store
 
 Use this after the agent's CSS account password has been changed directly on the server (e.g. via the web UI). It updates the `password` field in the local encrypted credentials blob so a later `copy-login` hands out the current password.
