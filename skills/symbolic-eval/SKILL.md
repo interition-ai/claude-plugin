@@ -1,14 +1,14 @@
 ---
 name: symbolic-eval
-description: Answer a request in RDF and have the answer checked by OWL rules kept on a Solid Pod. A named configuration on the Pod gives the ontology to answer with, and the logic and SHACL shapes the answer is checked against; the run reports whether the answer is well-formed, consistent and complete, and is stored on the caller's Pod. Use when the person asks for a symbolic eval, asks to check an answer against an ontology or OWL rules, or names a symbolic-eval configuration.
-version: 0.1.0
+description: Describe a text in RDF using an ontology, and have the description checked by the ontology's OWL rules and by SHACL shapes, all kept on Solid Pods. The person gives an ontology URI, the text, and shapes to check before and after reasoning (URI or null) in the prompt; or names a configuration saved on a Pod. The run reports whether the description is well-formed, consistent and complete, and is stored on the caller's Pod. Use when the person asks for a symbolic eval or an OWL eval, gives an ontology to describe something with, asks to check RDF against an ontology, OWL rules or SHACL shapes, or names a symbolic-eval configuration.
+version: 0.2.0
 allowed-tools:
   - Bash(${CLAUDE_SKILL_DIR}/scripts/*)
 ---
 
 # Symbolic Eval
 
-You answer a request as RDF. A script then checks your answer against rules you do not see, and reports the result.
+You describe a text in RDF using an ontology. A script then checks your description against OWL rules and SHACL shapes, and reports the result. There are two ways to run it: with everything given in the prompt, or with a configuration saved on a Pod, whose rules you do not see.
 
 **Depends on the `solid-webid-pod` skill** for the agent's identity and credential.
 
@@ -22,7 +22,38 @@ and it can carry its own **instructions**. A configuration can also have **named
 
 A name is looked up in the caller's own Pod first, then in the team Pod.
 
-## How a run goes
+## Given in the prompt: an ontology, a text, and shapes
+
+The person may give everything in the prompt, for example: *use this ontology `<URI>` to describe `<text>`, and validate with shapes-before=`<URI | null>` and shapes-after=`<URI | null>`*. Here the ontology holds both the terms you describe with and the OWL rules the reasoner applies, so you will see the rules; that is expected. Someone is watching: **show every step on screen as you go**, each under its own short heading, and keep the wording plain.
+
+1. **The ontology.**
+
+   ```bash
+   ${CLAUDE_SKILL_DIR}/scripts/symbolic-eval.sh --agent <name> ontology <ontology URI>
+   ```
+
+   Show its URI, the classes and properties it defines, and how many rules it has, then the Turtle in a code block.
+
+2. **The description.** Describe the text using only the ontology's classes and properties. State every fact the text gives that the ontology has a term for, each as its own triple; add nothing the text does not say, and do **not** correct the text to fit the rules: finding where the text and the rules disagree is the check's job. Name things in a namespace the ontology uses for them, or else `https://example.org/<plural of the class>#`. Show the Turtle in a code block, and write it to a local file (in the scratchpad when there is one).
+
+3. **The checks.**
+
+   ```bash
+   ${CLAUDE_SKILL_DIR}/scripts/symbolic-eval.sh --agent <name> check --ontology <ontology URI> --answer <file> \
+     --text "<the text, as given>" --shapes-before <URI|null> --shapes-after <URI|null>
+   ```
+
+   Show each step of the result in order:
+
+   - **Shapes before reasoning:** skipped, or met, or each shape not met;
+   - **Reasoning:** consistent or not; each contradiction as given, with its plain words; then what the reasoner added (`inferredTriples`), in a code block, with one sentence on what it means;
+   - **Shapes after reasoning:** skipped, or met, or each shape not met;
+   - **Result:** **Passed** or **Failed**;
+   - **Saved:** the link to the run on the Pod.
+
+   Report the result as it came back. Do not soften a failure or explain it away. A failed run is a result, not an error: the command still exits 0.
+
+## A configuration saved on a Pod
 
 The person calls `/interition:symbolic-eval <configuration> [<request name> | <request text>]`.
 
