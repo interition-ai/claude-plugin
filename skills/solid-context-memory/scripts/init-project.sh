@@ -10,6 +10,7 @@ usage() {
   echo "Usage: init-project.sh --project-dir <abs-path> --agent <name> --server-url <url>"
   echo "  Optional: --ipv4-first false   (default: true)"
   echo "  Optional: --no-claude-md       (skip CLAUDE.md patch)"
+  echo "  Optional: --operator           (this folder manages other agents: no deny rule for forget)"
   exit 1
 }
 
@@ -18,6 +19,7 @@ AGENT=""
 SERVER_URL=""
 IPV4FIRST="true"
 PATCH_CLAUDE_MD="true"
+OPERATOR="false"
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -26,6 +28,7 @@ while [ $# -gt 0 ]; do
     --server-url) SERVER_URL="$2"; shift 2 ;;
     --ipv4-first) IPV4FIRST="$2"; shift 2 ;;
     --no-claude-md) PATCH_CLAUDE_MD="false"; shift ;;
+    --operator) OPERATOR="true"; shift ;;
     -h|--help) usage ;;
     *) echo "unknown arg: $1" >&2; usage ;;
   esac
@@ -99,5 +102,27 @@ if [ "$PATCH_CLAUDE_MD" = "true" ]; then
   fi
 fi
 
-printf '{"status":"ok","configPath":"%s","slug":"%s","agent":"%s","claudeMd":"%s"}\n' \
-  "$CONFIG_PATH" "$SLUG" "$AGENT" "$CLAUDE_MD_STATUS"
+# An agent's own session may not run forget: a deny rule in the folder's
+# Claude Code settings (deny always wins). A folder that manages other agents,
+# its Principal Operator's, is set up with --operator and gets no deny rule;
+# forget itself still checks Control on the target's Pod.
+FORGET_RULE_STATUS="skipped (operator)"
+if [ "$OPERATOR" = "false" ]; then
+  mkdir -p "$PROJECT_DIR/.claude"
+  FORGET_RULE_STATUS=$(node -e '
+    const fs = require("fs");
+    const file = process.argv[1];
+    const rules = ["Bash(*forget.sh*)", "Bash(*bin/forget.js*)"];
+    let s = {};
+    if (fs.existsSync(file)) { try { s = JSON.parse(fs.readFileSync(file, "utf8")); } catch { console.log("unreadable"); process.exit(0); } }
+    s.permissions = s.permissions || {};
+    const deny = s.permissions.deny || [];
+    const added = rules.filter((r) => !deny.includes(r));
+    s.permissions.deny = deny.concat(added);
+    fs.writeFileSync(file, JSON.stringify(s, null, 2) + "\n");
+    console.log(added.length ? "added" : "present");
+  ' "$PROJECT_DIR/.claude/settings.json")
+fi
+
+printf '{"status":"ok","configPath":"%s","slug":"%s","agent":"%s","claudeMd":"%s","forgetDenyRule":"%s"}\n' \
+  "$CONFIG_PATH" "$SLUG" "$AGENT" "$CLAUDE_MD_STATUS" "$FORGET_RULE_STATUS"

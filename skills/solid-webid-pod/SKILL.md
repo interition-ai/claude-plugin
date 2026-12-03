@@ -122,41 +122,39 @@ ${CLAUDE_SKILL_DIR}/scripts/copy-login.sh --agent <agent-name>
 
 **Security note:** the password lives on the system clipboard until something else overwrites it. Clear it (e.g. `pbcopy < /dev/null`) when done.
 
-### Add an existing account to the local store
+### Adopt an existing account: this folder becomes the agent
 
-`provision` creates a new account. An account that already exists — one made on the server's website, typically a person's — has no entry in the store, so nothing on this machine can act as it. `adopt` fixes that: it logs in with the account's own email and password, mints client credentials on the server, checks they work with one authenticated read of the Pod, and saves the entry in the same shape `provision` writes.
+`adopt` makes **the folder Claude is running in** into an agent that already exists on a server: it stores the agent's key on this computer and sets the folder up as that agent (its memory link to the Pod, its `CLAUDE.md`). There is no second step. When it succeeds, tell the person to **restart Claude in this folder**, and pass on its `message` as written.
 
-The password is read from **stdin**, never from an argument — the same rules as `set-password` below.
+**The folder must be empty** (`.DS_Store` and `.claude/` aside). adopt checks this before it asks for anything, and refuses in the home folder, in a folder already set up as an agent, or in a folder holding anything else. When it refuses, give the person its message: they make an empty folder for the agent, start Claude in it, and ask again. Never run adopt from another folder or pass a different folder to it.
 
-```bash
-${CLAUDE_SKILL_DIR}/scripts/adopt.sh --agent <store-name> --email <login-email> --serverUrl <url>
-# prompts:  Password for <email>:  (input hidden, not echoed)
+The agent is filed under its **WebID**, and the name on its card (`foaf:name`) is kept as an alias. Every command then accepts either as `--agent`. Never make a WebID up from a name: the WebID is the one adopt printed, and the session-start note repeats it. adopt takes no `--agent`.
 
-pbpaste | ${CLAUDE_SKILL_DIR}/scripts/adopt.sh --agent <store-name> --email <login-email> --serverUrl <url>   # clipboard
-```
+#### With a key (the key a team page shows): an agent
 
-`--agent` is the name the store will know it by (what you pass as `--agent` to the other commands). The WebID and Pod are read from the account, not guessed from the name; if the account holds more than one of either, pass `--webId` / `--podUrl` to say which. Refuses if the agent is already in the store.
-
-**Output (stdout):** `{ "status": "ok", "agent": "...", "serverUrl": "...", "email": "...", "webId": "...", "podUrl": "...", "clientCredentialName": "interition-<agent>-<date>", "message": "..." }`
-
-**Scope:** adds one client credential on the server (visible in the account's credentials list, named `interition-<agent>-<date>` so it can be revoked there) and one entry in the local store. The account password is not changed.
-
-#### Adopt from a key (the key a team page shows)
-
-When a server's team page creates a member, it shows that member's **key** once: a *Key id* and a *Secret*, each with a copy button. When the person says they have a key, an API key, or the key from the team page, use `adopt --key`: no email, password or name is needed, and no new key is made.
+When a server's team page creates a member, it shows that member's **key** once: a *Key id* and a *Secret*, each with a copy button. When the person says they have a key, an API key, or the key from the team page, use `adopt --key`: no email or password is needed, and no new key is made.
 
 ```bash
 pbpaste | ${CLAUDE_SKILL_DIR}/scripts/adopt.sh --key --serverUrl <url>                 # clipboard holds both lines, or
 pbpaste | ${CLAUDE_SKILL_DIR}/scripts/adopt.sh --key --id <key id> --serverUrl <url>   # clipboard holds the secret alone
 ```
 
-Stdin is either the page's two lines (`Key id: …` and `Secret: …`, copied together) or the secret alone, with the key id passed as `--id` (the key id is not secret). The WebID is the one the server issues the key's token for; the Pod is found from the storage description the WebID's profile links. The key is proved with one signed-in read of the Pod before it is saved. `--agent` is refused here.
+Stdin is either the page's two lines (`Key id: …` and `Secret: …`, copied together) or the secret alone, with the key id passed as `--id` (the key id is not secret). The WebID is the one the server issues the key's token for; the Pod is found from the storage description the WebID's profile links. The key is proved with one signed-in read of the Pod before it is saved. The folder gets a rule that stops its own sessions running `forget`.
 
-**The agent is filed under its WebID**, and the name on its card (`foaf:name`) is recorded as an alias. Every command then accepts either as `--agent`: the WebID always, the card's name while it is unique in the store (two agents with the same name: use the WebID). Use the same value as `--agent` for `init-project` in the agent's folder. Never make a WebID up from a name: the WebID is the one `adopt` printed, and the session-start note repeats it.
+#### With the account's email and password: a person's own account, an operator
 
-**Output (stdout):** `{ "status": "ok", "agent": "<WebID>", "alias": "<card name>", "serverUrl": "...", "webId": "...", "podUrl": "...", "message": "..." }`
+An account made on the server's website is a person's. adopt signs in with its email and password, makes a key on the server (named `interition-<pod>-<date>` in the account's key list, so it can be revoked there), proves it with one signed-in read of the Pod, and saves it. The password is read from **stdin**, never from an argument, with the same rules as `set-password` below.
 
-**Scope:** one entry in the local store, nothing on the server. The entry has no email or password, so `copy-login` does not work for it.
+```bash
+${CLAUDE_SKILL_DIR}/scripts/adopt.sh --email <login-email> --serverUrl <url>
+# prompts:  Password for <email>:  (input hidden, not echoed)
+```
+
+If the account holds more than one WebID or Pod, pass `--webId` / `--podUrl` to say which. Such a folder is an **operator's**: from it the person can forget their team's agents on this computer (see below), and adopt says so.
+
+**Output (stdout):** `{ "status": "ok", "webId", "name", "podUrl", "folder", "message" }`. Refusals exit 1 with `{ "error" }`.
+
+`init-project` (in `solid-context-memory`) is no longer a step anyone takes: it is kept only to repair a folder's setup.
 
 ### Re-sync a changed account password into the local store
 
@@ -189,6 +187,26 @@ printf '%s' 'the-password' | ... set-password.sh ...   # WRONG — password land
 **Output (stdout):** `{ "status": "ok", "agent": "...", "serverUrl": "...", "email": "...", "webId": "...", "changed": true|false, "scope": "local-store-only", "message": "..." }`
 
 **Scope:** this changes only the local store. It does **not** change the password on the CSS server, and it does not affect runtime auth (which uses the client id/secret, not the password). `changed` is `false` when the supplied password already matched (idempotent).
+
+### Forget an agent on this computer (the server is untouched)
+
+Removes the parts of a Claude Code agent that live on this computer, so its WebID can be adopted again in a new folder without a clash: its folder and Claude Code's project data (memory cache, memory-mirroring config, transcripts) go to the macOS Trash (deleted on other systems); its entry in `~/.claude.json` and its credential store entry are deleted. Its WebID, Pod and memory stay on the server; a new folder that adopts it gets its memory back from the Pod.
+
+```bash
+${CLAUDE_SKILL_DIR}/scripts/forget.sh --agent <WebID or alias>            # preview: removes nothing
+${CLAUDE_SKILL_DIR}/scripts/forget.sh --agent <WebID or alias> --confirm  # remove
+```
+
+Always run the preview first and show the operator everything it lists, including any other files in the agent's folder; run `--confirm` only once they have approved it.
+
+It refuses unless all hold:
+- **Who asks may.** The session runs in a folder set up as an agent, and that agent's WebID has **Control on the target's Pod**, asked of the server as that WebID. For an agent made on the team page that is the person it acts for (its Principal Operator). An agent cannot forget itself.
+- **Nothing is running there.** No Claude Code session is running in the target's folder (close it first), and this session is not inside it.
+- **Only the agent's setup is removed.** The target's folder holds nothing beyond what adopt made (`CLAUDE.md`, `.claude/`). Anything else must be moved out first.
+
+Agents' own folders (adopted with a key) carry a deny rule for this command; an operator's folder (adopted with a password) has none. The deny rule is a guard against an agent being asked to do it, not a security boundary: anything running as this computer's user can delete these files.
+
+**Output (stdout):** preview `{ "status": "preview", "agent", "askedBy", "pod", "credentialStore", "projects": [{ "claudeProjectData", "folder", "otherFilesInFolder", "settingsEntry" }] }`; after `--confirm`, `{ "status": "ok", "removed": [...], "serverUntouched" }`. Refusals exit 1 with `{ "status": "refused", "error" }`.
 
 ### Deprovision identity and storage
 

@@ -19,18 +19,18 @@ Bridges this agent's Claude Code memory directory (`~/.claude/projects/<project>
 - Memory needs to be **shareable** with other agents under WAC ACLs
 - The agent is dereferencing prose-paraphrasing of authoritative sources and you want to **prevent stale-cache bypass** by structurally moving such facts to `mem:Reference`
 
-## One-time per project
+## Setting up a folder as an agent
 
-Each Claude Code project that wants its memory mirrored to a Pod opts in by dropping a config file:
+A folder becomes an agent when the agent is **adopted** in it, with the `solid-webid-pod` skill's `adopt`: that stores the agent's key and sets the folder up, including its memory link to the Pod, in one step. When the person asks to initialise, set up or connect this project and it is not set up yet, use `adopt` (ask whether they have a key from the team page or are adopting their own account with its email and password). Do not run `init-project` for this.
+
+`init-project` is kept only to **repair** a folder that was set up before and has lost its memory link, for an agent already in the store:
 
 ```bash
 ${CLAUDE_SKILL_DIR}/scripts/init-project.sh \
   --project-dir <absolute-path-to-project> \
-  --agent <agent-name> \
-  --server-url <css-url>
+  --agent <WebID> \
+  --server-url <css-url> [--operator]
 ```
-
-This writes `~/.claude/projects/<project-slug>/.solid-memory-bridge.json`. The hook (see below) becomes active for that project on the next session.
 
 ## Hooks
 
